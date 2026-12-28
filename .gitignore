@@ -1,0 +1,17 @@
+# Foundry
+out/
+cache/
+broadcast/
+
+# Secrets: keys and seed phrases never belong in this repository
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+keystore/
+
+# Tooling
+node_modules/
+.DS_Store
+.claude/settings.local.json
