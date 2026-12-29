@@ -8,3 +8,23 @@ solc_version = "0.8.28"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 64
+depth = 100
+fail_on_revert = true
+
+# Deeper run before a merge: FOUNDRY_PROFILE=deep forge test
+[profile.deep.fuzz]
+runs = 5000
+
+[profile.deep.invariant]
+runs = 500
+depth = 300
+fail_on_revert = true
+
+[lint]
+exclude_lints = ["unsafe-typecast"]

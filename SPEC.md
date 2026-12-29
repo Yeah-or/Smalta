@@ -81,11 +81,13 @@ Purchase and reveal happen in two steps so that a bot cannot see the result in a
 
 1. A person pays. The contract puts them in a queue and records a future block.
 2. Once that block has passed, anyone calls `settle`, and the pieces are determined from its hash.
-3. Purchases, returns and wave openings are processed in one queue, strictly in order. Actions after payment do not change what has already been bought.
+3. If the randomness is unavailable, or the purchase is still unrevealed after 1 day, `settle` refunds it in full instead. A purchase never gets a second random number.
+4. Purchases, returns and wave openings are processed in one queue, strictly in order. Actions after payment do not change what has already been bought.
 
 **Known limits:**
 
-- A block hash is available for 256 blocks. If nobody advances the queue, a new block is assigned. A bot must run continuously, otherwise a buyer can wait out an unlucky result.
+- **On Injective the block hash appears to be unavailable.** On 29 December 2026 `BLOCKHASH` returned zero for every block in simulated calls on both mainnet and testnet, while the same probe on Ethereum returned real hashes. A real testnet transaction still has to confirm this. `BlockhashSource` refuses to deploy where the hash is zero, so Injective needs another source. The candidate is the public drand beacon `evmnet`, whose signatures can be verified in a contract.
+- On networks with a working block hash it is available for 256 blocks. A bot must run continuously, otherwise a buyer can wait out an unlucky result and get a refund.
 - A validator can theoretically influence the hash. Expensive collections need a randomness oracle, if one supports Injective EVM.
 - People will keep the beautiful pieces and return the dull ones, so the pool gets worse over time. The 2% fee and art without empty areas hold this back.
 
@@ -126,29 +128,36 @@ Transferring 1 or 100 pieces of one picture costs the same, and fragmentation of
 | Function | Who calls it | What it does |
 | --- | --- | --- |
 | `buy(count)` | Anyone | Accepts the token, queues the purchase |
-| `settle(max)` | Anyone, usually the bot | Processes the queue in order, issues pieces |
+| `buyFor(to, count)` | Anyone | The same for another address; pieces and any refund belong to `to` |
+| `settle(max)` | Anyone, usually the bot | Processes the queue in order, issues pieces or records refunds |
+| `claimRefund(who)` | Anyone | Sends `who` their refund |
+| `claimFees()` | Anyone | Sends collected fees to the fee address |
 | `redeem(lots)` | Owner | Takes the pieces, returns the token minus the fee |
 | `transferPieces(to, lots)` | Owner | Transfers pieces |
+| `transferPiecesFrom(from, to, lots)` | Owner or approved operator | Transfers pieces |
+| `setApprovalForAll(operator, approved)` | Owner | Lets an operator transfer pieces, but not redeem them |
 | `isOriginal`, `isMosaic` | Anyone | Checks composition |
 | `setPaused(bool)` | Guardian, first 180 days | Stops `buy` only |
 
 `lots` is a list of "picture, mask" pairs, up to 20 at a time.
 
-### The core draft already works
+### State of the core
 
-The draft is in [`src/SmaltaCore.sol`](src/SmaltaCore.sol). It was compiled with Solidity 0.8.28 and went through about 2,900 random steps in a local EVM. After every step the contract held exactly as many tokens as it should, and after everyone exited, zero remained.
+Stage 1 is written: [`src/SmaltaCore.sol`](src/SmaltaCore.sol) with approvals, purchase for another address, a time limit on waves and a replaceable randomness source. What changed compared with the first draft and why is in [docs/stage-1-review.md](docs/stage-1-review.md).
 
-| Action | Gas, median |
+| Action | Gas |
 | --- | --- |
-| Purchase | 72k |
-| Revealing 10 pieces | 75k |
-| Revealing 100 pieces | 313k |
-| Transfer within one picture | 33k |
-| Exit | 126k |
+| Purchase | 136k |
+| Revealing 10 pieces | 92-126k |
+| Revealing 100 pieces | 241-379k |
+| Revealing 100 pieces, worst case (pool of single pieces) | 3.7M |
+| Transfer within one picture | 64k |
+| Exit with pieces of one picture | 176k |
+| Exit with pieces of 14 pictures at once | 654k |
 
-At a gas price of 0.16 nINJ [from the Injective documentation](https://docs.injective.network/developers-evm/evm-equivalence), even revealing 100 pieces costs about 0.00005 INJ.
+At a gas price of 0.16 nINJ [from the Injective documentation](https://docs.injective.network/developers-evm/evm-equivalence), revealing 100 pieces normally costs about 0.00006 INJ.
 
-**What the draft does not have yet:** approvals for other contracts (`setApprovalForAll`), purchase on behalf of another address (needed for SmaltaZap), the factory, sealing, swapping, merging and buying with INJ. The block hash was simulated in the tests, so it must be checked on the Injective testnet.
+**What is not there yet:** the factory, sealing, swapping, merging, buying with INJ and a randomness source that works on Injective.
 
 ### What to add
 
@@ -164,11 +173,11 @@ The goal: the contract is hard to break, little can be stolen, and people can al
 
 **Rules every test must check:**
 
-1. The contract holds no fewer tokens than (issued pieces + paid but unrevealed pieces) × piece price.
+1. The contract holds no fewer tokens than (issued pieces + paid but unrevealed pieces) × piece price, plus unclaimed refunds and fees.
 2. Every piece has exactly one location: the pool, one person, the return queue or one sealed NFT.
-3. Exit always works, even during a pause.
+3. Exit always works, even during a pause. A paid purchase that cannot be revealed is refunded.
 4. There is no function that lets the owner or guardian take other people's tokens.
-5. The outcome of a purchase depends only on what was in the queue before it and on the hash of a future block.
+5. The outcome of a purchase depends only on what was in the queue before it and on a random number unknown at payment time. The only alternative is a full refund.
 6. Fee-on-transfer tokens are rejected: the amount must arrive in full.
 
 **What not to do:**
@@ -213,7 +222,7 @@ Solana and other non-EVM networks need a separate program written from scratch.
 
 - SmaltaCore contains nothing that works only on Injective. Network specifics live in SmaltaZap and in the deployment settings.
 - Randomness goes into a separate `IRandomSource` module, chosen when a collection is created. On some networks hashes and block numbers behave differently.
-- The reveal delay is a parameter, not a constant in the code.
+- The reveal delay is a parameter of the randomness source, not a constant in the code.
 
 ## Art and metadata
 
@@ -258,7 +267,7 @@ $PIP contract: `0x3856aB1462eF49A6cD2A861179a2f7f9f201C01A` (Injective EVM).
 | 500,000 | 5,000 | 161.5M | 16.2% |
 | 1,000,000 | 10,000 | 323M | 32.3% |
 
-- **Start.** Only two waves, i.e. 34 pictures, are open for the first month. If something goes wrong, losses will be small. The draft does not have this time limit yet.
+- **Start.** Only two waves, i.e. 34 pictures, are open for the first month. If something goes wrong, losses will be small. In the core these are `earlyWaves` and `earlyDays`.
 - **Holders.** Early access and a per-wallet limit.
 - **Sprout.** Pip is their mascot, so their consent is required.
 - **Honesty.** Update the Pippaper: previously Pip had no NFT or mechanics. Saying "part of $PIP is locked" is fine, promising price growth is not.
