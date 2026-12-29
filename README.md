@@ -12,8 +12,8 @@ Every piece is backed by a fixed amount of an ERC-20 token held in the contract.
 
 ## How it works
 
-1. `buy` takes the token and puts the purchase in a queue tied to a future block.
-2. `settle`, callable by anyone, uses that block's hash to deal random pieces in strips of up to 10.
+1. `buy` takes the token and puts the purchase in a queue, tied to a random number nobody knows yet.
+2. `settle`, callable by anyone, uses that number to deal pieces in strips of up to 10. If the number never arrives, the purchase is refunded in full.
 3. `transferPieces` moves pieces between people.
 4. `redeem` returns pieces to the pool and pays the token back.
 
@@ -23,7 +23,9 @@ Ownership is stored as one 100-bit mask per person and picture, so moving 1 or 1
 
 | Component | Purpose | State |
 | --- | --- | --- |
-| [`SmaltaCore`](src/SmaltaCore.sol) | Holds the token, tracks pieces | Draft |
+| [`SmaltaCore`](src/SmaltaCore.sol) | Holds the token, tracks pieces | Written, tested, unaudited |
+| [`BlockhashSource`](src/random/BlockhashSource.sol) | Randomness from a future block hash | Written; not usable on Injective |
+| Randomness source for Injective | Needed before any launch there | Planned |
 | `SmaltaFactory` | Lets anyone create a collection | Planned |
 | `SmaltaSeal` | Seals originals and mosaics into ERC-721 NFTs | Planned |
 | `SmaltaMarket` | Swaps and trading | Planned |
@@ -39,7 +41,7 @@ Requires [Foundry](https://book.getfoundry.sh/getting-started/installation).
 ```bash
 git clone --recurse-submodules https://github.com/Yeah-or/Smalta.git
 cd Smalta
-forge build
+forge test
 ```
 
-There are no tests in the repository yet. They are part of Stage 1.
+The tests cover the six security rules from the spec with unit, fuzz and invariant tests. The review of the core is in [docs/stage-1-review.md](docs/stage-1-review.md).

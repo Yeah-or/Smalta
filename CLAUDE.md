@@ -10,21 +10,25 @@ Everything in this repository is written in English: code, comments, docs, commi
 git submodule update --init   # dependencies
 forge build
 forge test
+FOUNDRY_PROFILE=deep forge test   # slow, before a merge
+slither .                         # must report 0 results
 ```
 
 ## Stages
 
-Work on one stage from SPEC.md at a time, on its own branch. The next stage starts only when the current one's "Done when" check passes. Current stage: 1 (Core), not started.
+Work on one stage from SPEC.md at a time, on its own branch. The next stage starts only when the current one's "Done when" check passes. Stage 1 (Core) is written and tested; its review is in [docs/stage-1-review.md](docs/stage-1-review.md).
 
-`src/SmaltaCore.sol` is an unaudited draft. Do not trust it: review it before building on it.
+All code is unaudited.
+
+Assume `BlockhashSource` does not work on Injective: `BLOCKHASH` returned zero there in simulated calls. Injective needs another `IRandomSource`.
 
 ## Security rules every test suite must check
 
-1. The contract holds at least (issued + reserved pieces) × `unit` tokens.
+1. The contract holds at least (issued + reserved pieces) × `unit` tokens, plus unclaimed refunds and fees.
 2. Every piece is in exactly one place: the pool, one person, the return queue or one sealed NFT.
-3. Exit always works, even during a pause.
+3. Exit always works, even during a pause. Purchases that cannot be revealed are refunded.
 4. No function lets an owner or guardian take other people's tokens.
-5. A purchase outcome depends only on what was queued before it and on a future block's hash.
+5. A purchase outcome depends only on what was queued before it and on a random number unknown at payment time.
 6. Fee-on-transfer tokens are rejected.
 
 ## Forbidden
