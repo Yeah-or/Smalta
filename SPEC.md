@@ -79,16 +79,19 @@ These are averages from our own simulation: each buyer takes 100 pieces, and all
 
 Purchase and reveal happen in two steps so that a bot cannot see the result in advance.
 
-1. A person pays. The contract puts them in a queue and records a future block.
-2. Once that block has passed, anyone calls `settle`, and the pieces are determined from its hash.
+1. A person pays. The contract puts them in a queue and records a random number that does not exist yet: a future round of the public drand beacon, or a future block on networks where `BlockhashSource` works.
+2. Once it exists, anyone calls `settle`, and the pieces are determined from it. With drand somebody first brings the signed round to `DrandSource`, which checks the signature.
 3. If the randomness is unavailable, or the purchase is still unrevealed after 1 day, `settle` refunds it in full instead. A purchase never gets a second random number.
 4. Purchases, returns and wave openings are processed in one queue, strictly in order. Actions after payment do not change what has already been bought.
 
 **Known limits:**
 
-- **On Injective the block hash appears to be unavailable.** On 29 December 2026 `BLOCKHASH` returned zero for every block in simulated calls on both mainnet and testnet, while the same probe on Ethereum returned real hashes. A real testnet transaction still has to confirm this. `BlockhashSource` refuses to deploy where the hash is zero, so Injective needs another source. The candidate is the public drand beacon `evmnet`, whose signatures can be verified in a contract.
+- **On Injective the block hash appears to be unavailable.** On 29 December 2026 `BLOCKHASH` returned zero for every block in simulated calls on both mainnet and testnet, while the same probe on Ethereum returned real hashes. Collections there use [`DrandSource`](src/random/DrandSource.sol). In simulated calls it accepted a real drand round and rejected forged ones on both Injective networks. A real testnet transaction still has to confirm this. Details are in [docs/drand-source.md](docs/drand-source.md).
+- With drand a reveal takes at least 15 seconds with the recommended delay, not a second or two.
+- With drand a late result can still be delivered, so a buyer can wait out an unlucky one only if nobody delivers and settles it for a whole day.
+- Pause purchases before a planned network halt. The first block after it may carry an old time, and then the drand round may already be known.
 - On networks with a working block hash it is available for 256 blocks. A bot must run continuously, otherwise a buyer can wait out an unlucky result and get a refund.
-- A validator can theoretically influence the hash. Expensive collections need a randomness oracle, if one supports Injective EVM.
+- A validator can theoretically influence a block hash. Expensive collections should use drand.
 - People will keep the beautiful pieces and return the dull ones, so the pool gets worse over time. The 2% fee and art without empty areas hold this back.
 
 ## Contracts
@@ -157,7 +160,7 @@ Stage 1 is written: [`src/SmaltaCore.sol`](src/SmaltaCore.sol) with approvals, p
 
 At a gas price of 0.16 nINJ [from the Injective documentation](https://docs.injective.network/developers-evm/evm-equivalence), revealing 100 pieces normally costs about 0.00006 INJ.
 
-**What is not there yet:** the factory, sealing, swapping, merging, buying with INJ and a randomness source that works on Injective.
+**What is not there yet:** the factory, sealing, swapping, merging and buying with INJ.
 
 ### What to add
 
@@ -279,7 +282,7 @@ Every stage ends with a check. Until it passes, the next one does not start.
 
 1. **Core.** SmaltaCore in Foundry with approvals, purchase for another address and a randomness module. *Done when:* all six security rules are checked by invariant tests, and Slither has no open findings.
 2. **Factory and sealing.** SmaltaFactory and SmaltaSeal. *Done when:* a stranger's wallet has created a collection by itself, and unsealing returned the same pieces.
-3. **Testnet.** Site, queue bot, indexer, fake $PIP. *Done when:* a stranger on a phone bought, assembled and exited without hints, and the block hash on Injective works as expected.
+3. **Testnet.** Site, queue bot, indexer, fake $PIP. *Done when:* a stranger on a phone bought, assembled and exited without hints, and purchases on Injective are revealed from drand rounds in real transactions.
 4. **Swapping.** SmaltaMarket. *Done when:* two people have swapped duplicates, and a cancelled or expired offer cannot be executed.
 5. **Growth.** SmaltaGrow and drawing the large picture from layers. *Done when:* 4 into 1 and back returns the same NFTs.
 6. **Buying with INJ.** SmaltaZap. *Done when:* a bad rate cancels the whole operation.
