@@ -20,7 +20,7 @@ Work on one stage from SPEC.md at a time, on its own branch. The next stage star
 
 All code is unaudited.
 
-Assume `BlockhashSource` does not work on Injective: `BLOCKHASH` returned zero there in simulated calls. Injective needs another `IRandomSource`.
+Assume `BlockhashSource` does not work on Injective: `BLOCKHASH` returned zero there in simulated calls. Use `DrandSource` there, see [docs/drand-source.md](docs/drand-source.md). It needs a bot that calls `deliver` for every round that has purchases, then `settle`.
 
 ## Security rules every test suite must check
 

@@ -25,7 +25,7 @@ Ownership is stored as one 100-bit mask per person and picture, so moving 1 or 1
 | --- | --- | --- |
 | [`SmaltaCore`](src/SmaltaCore.sol) | Holds the token, tracks pieces | Written, tested, unaudited |
 | [`BlockhashSource`](src/random/BlockhashSource.sol) | Randomness from a future block hash | Written; not usable on Injective |
-| Randomness source for Injective | Needed before any launch there | Planned |
+| [`DrandSource`](src/random/DrandSource.sol) | Randomness from the public drand beacon, checked by signature | Written; worked on Injective in simulated calls, not in a real transaction yet |
 | `SmaltaFactory` | Lets anyone create a collection | Planned |
 | `SmaltaSeal` | Seals originals and mosaics into ERC-721 NFTs | Planned |
 | `SmaltaMarket` | Swaps and trading | Planned |
